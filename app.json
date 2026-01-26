@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "perros",
-    "slug": "perros",
+    "name": "App_MyPets",
+    "slug": "App_MyPets",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "perros",
+    "scheme": "appmypets",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -19,7 +19,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.acediax.App_MyPets"
     },
     "web": {
       "output": "static",
@@ -27,6 +28,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Permite guardar el QR en tu galeria."
+        }
+      ],
       [
         "expo-splash-screen",
         {
