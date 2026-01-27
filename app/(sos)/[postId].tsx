@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -44,11 +45,40 @@ const formatTime = (value?: string) => {
   return `${days}d`;
 };
 
-const parsePoint = (value?: string | null) => {
+const parseWkbPoint = (hex: string) => {
+  const clean = hex.startsWith('\\x') ? hex.slice(2) : hex;
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length < 32) return undefined;
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  const view = new DataView(bytes.buffer);
+  const littleEndian = view.getUint8(0) === 1;
+  let offset = 1;
+  const type = view.getUint32(offset, littleEndian);
+  offset += 4;
+  const hasSrid = (type & 0x20000000) !== 0;
+  if (hasSrid) offset += 4;
+  const x = view.getFloat64(offset, littleEndian);
+  const y = view.getFloat64(offset + 8, littleEndian);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  return { longitude: x, latitude: y };
+};
+
+const parsePoint = (value?: unknown) => {
   if (!value) return undefined;
-  const match = value.match(/POINT\((-?\d+\.?\d*) (-?\d+\.?\d*)\)/);
-  if (!match) return undefined;
-  return { longitude: Number(match[1]), latitude: Number(match[2]) };
+  if (typeof value === 'string') {
+    const match = value.match(/POINT\((-?\d+\.?\d*) (-?\d+\.?\d*)\)/);
+    if (match) return { longitude: Number(match[1]), latitude: Number(match[2]) };
+    return parseWkbPoint(value);
+  }
+  if (typeof value === 'object' && value !== null && 'coordinates' in value) {
+    const coords = (value as { coordinates?: number[] }).coordinates;
+    if (Array.isArray(coords) && coords.length >= 2) {
+      return { longitude: Number(coords[0]), latitude: Number(coords[1]) };
+    }
+  }
+  return undefined;
 };
 
 const normalizeImageUrl = (value: unknown) => {
@@ -81,6 +111,17 @@ export default function SosDetalle() {
     longitudeDelta: 0.06,
   });
 
+  const handleNavigate = () => {
+    if (!detail?.coordinate && !detail?.locationText) return;
+    const destination = detail?.coordinate
+      ? `${detail.coordinate.latitude},${detail.coordinate.longitude}`
+      : encodeURIComponent(detail.locationText || 'Tarija, Bolivia');
+    const url = detail?.coordinate
+      ? `https://www.google.com/maps/dir/?api=1&destination=${destination}`
+      : `https://www.google.com/maps/search/?api=1&query=${destination}`;
+    Linking.openURL(url);
+  };
+
   useEffect(() => {
     let isMounted = true;
     const loadDetail = async () => {
@@ -88,14 +129,14 @@ export default function SosDetalle() {
       setLoading(true);
       const { data, error } = await supabase
         .from('posts')
-        .select('id, titulo, descripcion, fotos_urls, direccion_texto, created_at, estado, ubicacion:ST_AsText(ubicacion)')
+        .select('id, titulo, descripcion, fotos_urls, direccion_texto, created_at, estado, ubicacion')
         .eq('id', Number(postId))
         .single();
 
       if (!isMounted) return;
 
       if (!error && data) {
-        const coordinate = parsePoint(data.ubicacion as unknown as string);
+        const coordinate = parsePoint(data.ubicacion);
         const imageUrl = normalizeImageUrl(data.fotos_urls);
         const detailData: SosDetail = {
           id: data.id,
@@ -125,14 +166,14 @@ export default function SosDetalle() {
 
       const { data: sightingRows } = await supabase
         .from('sightings')
-        .select('id, ubicacion_avistamiento:ST_AsText(ubicacion_avistamiento), created_at')
+        .select('id, ubicacion_avistamiento, created_at')
         .eq('post_id', Number(postId))
         .order('created_at', { ascending: false })
         .limit(5);
 
       const mappedSightings = (sightingRows ?? [])
         .map((row) => {
-          const coordinate = parsePoint(row.ubicacion_avistamiento as unknown as string);
+          const coordinate = parsePoint(row.ubicacion_avistamiento);
           if (!coordinate) return null;
           return {
             id: row.id,
@@ -232,7 +273,7 @@ export default function SosDetalle() {
           <Pressable style={styles.secondaryButton}>
             <Text style={styles.secondaryText}>Ultima ubicacion</Text>
           </Pressable>
-          <Pressable style={styles.primaryButton}>
+          <Pressable style={styles.primaryButton} onPress={handleNavigate}>
             <Text style={styles.primaryText}>Navegar</Text>
           </Pressable>
         </View>

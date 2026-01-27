@@ -1,9 +1,11 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Location from 'expo-location';
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -12,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { MapMarker, MapView } from '@/components/ui/map-view';
+import { MapCircle, MapMarker, MapView } from '@/components/ui/map-view';
 
 import { supabase } from '@/src/lib/supabase';
 
@@ -42,11 +44,40 @@ const formatTime = (value?: string) => {
   return `${days}d`;
 };
 
-const parsePoint = (value?: string | null) => {
+const parseWkbPoint = (hex: string) => {
+  const clean = hex.startsWith('\\x') ? hex.slice(2) : hex;
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length < 32) return undefined;
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  const view = new DataView(bytes.buffer);
+  const littleEndian = view.getUint8(0) === 1;
+  let offset = 1;
+  const type = view.getUint32(offset, littleEndian);
+  offset += 4;
+  const hasSrid = (type & 0x20000000) !== 0;
+  if (hasSrid) offset += 4;
+  const x = view.getFloat64(offset, littleEndian);
+  const y = view.getFloat64(offset + 8, littleEndian);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  return { longitude: x, latitude: y };
+};
+
+const parsePoint = (value?: unknown) => {
   if (!value) return undefined;
-  const match = value.match(/POINT\((-?\d+\.?\d*) (-?\d+\.?\d*)\)/);
-  if (!match) return undefined;
-  return { longitude: Number(match[1]), latitude: Number(match[2]) };
+  if (typeof value === 'string') {
+    const match = value.match(/POINT\((-?\d+\.?\d*) (-?\d+\.?\d*)\)/);
+    if (match) return { longitude: Number(match[1]), latitude: Number(match[2]) };
+    return parseWkbPoint(value);
+  }
+  if (typeof value === 'object' && value !== null && 'coordinates' in value) {
+    const coords = (value as { coordinates?: number[] }).coordinates;
+    if (Array.isArray(coords) && coords.length >= 2) {
+      return { longitude: Number(coords[0]), latitude: Number(coords[1]) };
+    }
+  }
+  return undefined;
 };
 
 export default function Sos() {
@@ -54,12 +85,14 @@ export default function Sos() {
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(true);
   const [posts, setPosts] = useState<SosPost[]>([]);
+  const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
   const [region, setRegion] = useState({
     latitude: -21.5355,
     longitude: -64.7295,
     latitudeDelta: 0.06,
     longitudeDelta: 0.06,
   });
+  const radius = radiusOptions[radiusIndex];
 
   const loadPosts = useCallback(
     async (centerLat?: number, centerLon?: number) => {
@@ -80,7 +113,7 @@ export default function Sos() {
           if (ids.length > 0) {
             const { data: coordsRows } = await supabase
               .from('posts')
-              .select('id, ubicacion:ST_AsText(ubicacion)')
+              .select('id, ubicacion')
               .in('id', ids);
             coordsRows?.forEach((row: any) => {
               const coordinate = parsePoint(row.ubicacion);
@@ -89,7 +122,7 @@ export default function Sos() {
           }
 
           const mapped = (data ?? []).map((post: any) => {
-            const coordinate = coordsMap.get(post.id);
+            const coordinate = coordsMap.get(post.id) ?? parsePoint(post.ubicacion);
             const imageUrl = Array.isArray(post.fotos_urls)
               ? post.fotos_urls[0]
               : post.fotos_urls || undefined;
@@ -112,7 +145,7 @@ export default function Sos() {
 
       const { data, error } = await supabase
         .from('posts')
-        .select('id, titulo, fotos_urls, direccion_texto, created_at, estado, ubicacion:ST_AsText(ubicacion)')
+        .select('id, titulo, fotos_urls, direccion_texto, created_at, estado, ubicacion')
         .eq('tipo', 'PERDIDO')
         .eq('estado', 'ACTIVO')
         .order('created_at', { ascending: false })
@@ -120,7 +153,7 @@ export default function Sos() {
 
       if (!error && data) {
         const mapped = (data ?? []).map((post) => {
-          const coordinate = parsePoint(post.ubicacion as unknown as string);
+          const coordinate = parsePoint(post.ubicacion);
           const imageUrl = Array.isArray(post.fotos_urls)
             ? post.fotos_urls[0]
             : (post.fotos_urls as string | null) || undefined;
@@ -169,7 +202,14 @@ export default function Sos() {
 
   useEffect(() => {
     loadPosts(region.latitude, region.longitude);
+    setSelectedPostId(null);
   }, [radiusIndex, loadPosts, region.latitude, region.longitude]);
+
+  useEffect(() => {
+    if (selectedPostId && !posts.some((post) => post.id === selectedPostId)) {
+      setSelectedPostId(null);
+    }
+  }, [posts, selectedPostId]);
 
   const filteredPosts = useMemo(() => {
     if (!searchText.trim()) return posts;
@@ -178,6 +218,30 @@ export default function Sos() {
       [post.title, post.locationText].some((value) => value.toLowerCase().includes(query))
     );
   }, [posts, searchText]);
+
+  const selectedPost = useMemo(
+    () => (selectedPostId ? posts.find((post) => post.id === selectedPostId) ?? null : null),
+    [posts, selectedPostId]
+  );
+
+  const handleContact = useCallback(async (postId: number) => {
+    const { data, error } = await supabase.rpc('get_contact_for_post', { post_id: postId });
+    if (error || !data || !Array.isArray(data) || !data[0]?.telefono) {
+      Alert.alert('Contacto', 'No hay telefono disponible para esta alerta.');
+      return;
+    }
+    const phone = data[0].telefono as string;
+    Alert.alert('Contacto', phone, [
+      { text: 'Cerrar', style: 'cancel' },
+      {
+        text: 'Llamar',
+        onPress: () => {
+          const sanitized = phone.replace(/\s+/g, '');
+          Linking.openURL(`tel:${sanitized}`);
+        },
+      },
+    ]);
+  }, []);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -212,7 +276,17 @@ export default function Sos() {
           style={styles.map}
           region={region}
           showsUserLocation
-          onRegionChangeComplete={setRegion}>
+          onRegionChangeComplete={setRegion}
+          onPress={() => setSelectedPostId(null)}>
+          {radius > 0 ? (
+            <MapCircle
+              center={{ latitude: region.latitude, longitude: region.longitude }}
+              radius={radius}
+              strokeColor="#F39A2B"
+              fillColor="rgba(243, 154, 43, 0.12)"
+              strokeWidth={2}
+            />
+          ) : null}
           {filteredPosts.map((post) =>
             post.coordinate ? (
               <MapMarker
@@ -220,6 +294,14 @@ export default function Sos() {
                 coordinate={post.coordinate}
                 title={post.petName}
                 description={post.locationText}
+                onPress={() => {
+                  setSelectedPostId(post.id);
+                  setRegion((current) => ({
+                    ...current,
+                    latitude: post.coordinate?.latitude ?? current.latitude,
+                    longitude: post.coordinate?.longitude ?? current.longitude,
+                  }));
+                }}
               />
             ) : null
           )}
@@ -261,6 +343,30 @@ export default function Sos() {
           </Pressable>
         </View>
 
+        {selectedPost ? (
+          <View style={styles.previewCard}>
+            {selectedPost.image ? (
+              <Image source={{ uri: selectedPost.image }} style={styles.previewImage} contentFit="cover" />
+            ) : (
+              <View style={styles.previewImagePlaceholder}>
+                <Feather name="image" size={18} color={stylesVars.muted} />
+              </View>
+            )}
+            <View style={styles.previewInfo}>
+              <Text style={styles.previewTitle}>{selectedPost.title}</Text>
+              <Text style={styles.previewMeta}>{selectedPost.locationText}</Text>
+              <Text style={styles.previewMeta}>
+                {selectedPost.time} · {selectedPost.urgent ? 'Activo' : 'Resuelto'}
+              </Text>
+            </View>
+            <Link href={{ pathname: '/(sos)/[postId]', params: { postId: String(selectedPost.id) } }} asChild>
+              <Pressable style={styles.previewButton}>
+                <Text style={styles.previewButtonText}>Ver alerta</Text>
+              </Pressable>
+            </Link>
+          </View>
+        ) : null}
+
         <Link href="/(sos)/crear" asChild>
           <Pressable style={styles.ctaButton}>
             <Feather name="radio" size={18} color="#FFFFFF" />
@@ -283,11 +389,12 @@ export default function Sos() {
               <View key={`sos-skel-${index}`} style={styles.listSkeleton} />
             ))
           : filteredPosts.map((post) => (
-              <Link
+              <Pressable
                 key={post.id}
-                href={{ pathname: '/(sos)/[postId]', params: { postId: String(post.id) } }}
-                asChild>
-                <Pressable style={styles.listCard}>
+                style={styles.listCard}
+                onPress={() =>
+                  router.push({ pathname: '/(sos)/[postId]', params: { postId: String(post.id) } })
+                }>
                   {post.image ? (
                     <Image source={{ uri: post.image }} style={styles.listImage} contentFit="cover" />
                   ) : (
@@ -306,12 +413,16 @@ export default function Sos() {
                     <Text style={styles.listMetaText}>{`${post.locationText} · ${post.time}`}</Text>
                   </View>
                   <View style={styles.listFooter}>
-                    <Pressable style={styles.contactButton}>
+                    <Pressable
+                      style={styles.contactButton}
+                      onPress={(event) => {
+                        event.stopPropagation?.();
+                        handleContact(post.id);
+                      }}>
                       <Text style={styles.contactText}>Contactar</Text>
                     </Pressable>
                   </View>
                 </Pressable>
-              </Link>
             ))}
       </ScrollView>
     </SafeAreaView>
@@ -433,6 +544,60 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderBottomWidth: 1,
     borderBottomColor: stylesVars.border,
+  },
+  previewCard: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 10,
+    shadowColor: stylesVars.shadow,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  previewImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+  },
+  previewImagePlaceholder: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: '#F5E8D8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewInfo: {
+    flex: 1,
+  },
+  previewTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: stylesVars.text,
+  },
+  previewMeta: {
+    marginTop: 4,
+    fontSize: 11,
+    color: stylesVars.muted,
+  },
+  previewButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: stylesVars.primary,
+  },
+  previewButtonText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   ctaButton: {
     position: 'absolute',

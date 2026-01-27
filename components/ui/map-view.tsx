@@ -23,10 +23,27 @@ type MarkerProps = {
   title?: string;
   description?: string;
   pinColor?: string;
+  onPress?: () => void;
+};
+
+type CircleProps = {
+  center: { latitude: number; longitude: number };
+  radius: number;
+  strokeColor?: string;
+  fillColor?: string;
+  strokeWidth?: number;
+};
+
+const defaultRegion: Region = {
+  latitude: -21.5355,
+  longitude: -64.7295,
+  latitudeDelta: 0.07,
+  longitudeDelta: 0.07,
 };
 
 let MapViewModule: React.ComponentType<any> | null = null;
 let MarkerModule: React.ComponentType<any> | null = null;
+let CircleModule: React.ComponentType<any> | null = null;
 let ProviderGoogle: any = undefined;
 
 try {
@@ -34,10 +51,12 @@ try {
   const maps = require('react-native-maps');
   MapViewModule = maps.default ?? maps.MapView;
   MarkerModule = maps.Marker ?? null;
+  CircleModule = maps.Circle ?? null;
   ProviderGoogle = maps.PROVIDER_GOOGLE;
 } catch (error) {
   MapViewModule = null;
   MarkerModule = null;
+  CircleModule = null;
 }
 
 const isExpoGo = Constants.appOwnership === 'expo';
@@ -53,10 +72,13 @@ export function MapView({ children, ...props }: MapViewProps) {
   }
 
   const Component = MapViewModule as React.ComponentType<any>;
+  const { region, ...rest } = props;
+  const regionProps = region ? { region } : { initialRegion: defaultRegion };
 
   return (
     <Component
-      {...props}
+      {...rest}
+      {...regionProps}
       provider={Platform.OS === 'android' ? ProviderGoogle : undefined}
       style={props.style}>
       {children}
@@ -64,10 +86,24 @@ export function MapView({ children, ...props }: MapViewProps) {
   );
 }
 
-export function MapMarker(props: MarkerProps) {
+export function MapMarker({ onPress, ...props }: MarkerProps) {
   if (!MarkerModule) return null;
   const Component = MarkerModule as React.ComponentType<any>;
-  return <Component {...props} />;
+  return <Component {...props} onPress={onPress ? () => onPress() : undefined} />;
+}
+
+export function MapCircle({ center, radius, strokeColor, fillColor, strokeWidth }: CircleProps) {
+  if (!CircleModule) return null;
+  const Component = CircleModule as React.ComponentType<any>;
+  return (
+    <Component
+      center={center}
+      radius={radius}
+      strokeColor={strokeColor}
+      fillColor={fillColor}
+      strokeWidth={strokeWidth}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
