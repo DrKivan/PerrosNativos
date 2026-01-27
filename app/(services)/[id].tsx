@@ -3,9 +3,11 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -19,46 +21,55 @@ type ServiceDetail = {
   name: string;
   category: string;
   description: string;
-  address: string;
+  schedule: string;
   phone: string;
   website: string;
+  imageUrl?: string;
   coordinate?: { latitude: number; longitude: number };
 };
 
-const parsePoint = (value?: string | null) => {
-  if (!value) return undefined;
-  const match = value.match(/POINT\((-?\d+\.?\d*) (-?\d+\.?\d*)\)/);
-  if (!match) return undefined;
-  return { longitude: Number(match[1]), latitude: Number(match[2]) };
+const typeLabels: Record<string, string> = {
+  VETERINARIA: 'Veterinaria',
+  VACUNACION: 'Centro de Vacunación',
+  PET_SHOP: 'Pet Shop',
+  PARQUE: 'Parque',
+  REFUGIO: 'Refugio',
 };
 
 export default function ServicioDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<ServiceDetail | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
     const loadDetail = async () => {
       if (!id) return;
+      setLoading(true);
       const { data, error } = await supabase
         .from('services')
         .select(
-          'id, nombre, tipo, descripcion, horario_atencion, telefono_contacto, web_o_facebook, ubicacion:ST_AsText(ubicacion)'
+          'id, nombre, tipo, descripcion, horario_atencion, telefono_contacto, web_o_facebook, foto_url, lat, lng'
         )
         .eq('id', Number(id))
         .single();
 
+      console.log('service-detail', { data, error });
+
       if (!isMounted) return;
+      setLoading(false);
+      
       if (!error && data) {
         setDetail({
           id: data.id,
           name: data.nombre,
           category: data.tipo,
-          description: data.descripcion || 'Sin descripcion',
-          address: data.horario_atencion || 'Tarija',
-          phone: data.telefono_contacto || '-',
-          website: data.web_o_facebook || '-',
-          coordinate: parsePoint(data.ubicacion as unknown as string),
+          description: data.descripcion || '',
+          schedule: data.horario_atencion || '',
+          phone: data.telefono_contacto || '',
+          website: data.web_o_facebook || '',
+          imageUrl: data.foto_url || '',
+          coordinate: data.lat && data.lng ? { latitude: data.lat, longitude: data.lng } : undefined,
         });
       }
     };
@@ -69,84 +80,165 @@ export default function ServicioDetalle() {
     };
   }, [id]);
 
-  const content = detail ?? {
-    id: 0,
-    name: 'Servicio',
-    category: 'Categoria',
-    description: 'Sin descripcion',
-    address: 'Tarija',
-    phone: '-',
-    website: '-',
+  const openGoogleMaps = () => {
+    if (detail?.coordinate) {
+      const { latitude, longitude } = detail.coordinate;
+      const url = `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
+      Linking.openURL(url);
+    }
   };
+
+  const handleCall = () => {
+    if (detail?.phone) {
+      Linking.openURL(`tel:${detail.phone}`);
+    }
+  };
+
+  const handleShare = async () => {
+    if (!detail) return;
+    try {
+      await Share.share({
+        message: `${detail.name} - ${typeLabels[detail.category] || detail.category}\n${detail.phone ? 'Tel: ' + detail.phone : ''}\nEncontrado en PerrosNativos 🐕`,
+      });
+    } catch (e) {
+      // ignore
+    }
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Cargando...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.loadingContainer}>
+          <Feather name="alert-circle" size={40} color={stylesVars.muted} />
+          <Text style={styles.loadingText}>Servicio no encontrado</Text>
+          <Pressable style={styles.backButton} onPress={() => router.back()}>
+            <Text style={styles.backButtonText}>Volver</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        {/* Header con imagen */}
         <View style={styles.heroCard}>
           <Image
-            source={{ uri: 'https://images.unsplash.com/photo-1507089947368-19c1da9775ae?auto=format&fit=crop&w=800&q=80' }}
+            source={{ uri: detail.imageUrl || 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=800&q=80' }}
             style={styles.heroImage}
             contentFit="cover"
           />
           <Pressable style={styles.heroBack} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={stylesVars.text} />
           </Pressable>
-          <Pressable style={styles.heroShare}>
+          <Pressable style={styles.heroShare} onPress={handleShare}>
             <Feather name="share-2" size={18} color={stylesVars.text} />
           </Pressable>
         </View>
 
+        {/* Info principal */}
         <View style={styles.detailCard}>
-          <Text style={styles.title}>{content.name}</Text>
-          <Text style={styles.subtitle}>{content.category}</Text>
-          <View style={styles.badgeRow}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>Veterinary Clinic</Text>
+          <View style={styles.categoryBadge}>
+            <Text style={styles.categoryBadgeText}>
+              {typeLabels[detail.category] || detail.category}
+            </Text>
+          </View>
+          
+          <Text style={styles.title}>{detail.name}</Text>
+          
+          {detail.description ? (
+            <Text style={styles.description}>{detail.description}</Text>
+          ) : null}
+
+          {detail.phone ? (
+            <Pressable style={styles.infoRow} onPress={handleCall}>
+              <View style={styles.infoIcon}>
+                <Feather name="phone" size={14} color={stylesVars.primary} />
+              </View>
+              <Text style={styles.infoText}>{detail.phone}</Text>
+              <Feather name="chevron-right" size={16} color={stylesVars.muted} />
+            </Pressable>
+          ) : null}
+
+          {detail.website ? (
+            <Pressable 
+              style={styles.infoRow} 
+              onPress={() => {
+                if (detail.website.startsWith('http')) {
+                  Linking.openURL(detail.website);
+                } else {
+                  Linking.openURL(`https://${detail.website}`);
+                }
+              }}
+            >
+              <View style={styles.infoIcon}>
+                <Feather name="globe" size={14} color={stylesVars.primary} />
+              </View>
+              <Text style={styles.infoText} numberOfLines={1}>{detail.website}</Text>
+              <Feather name="chevron-right" size={16} color={stylesVars.muted} />
+            </Pressable>
+          ) : null}
+
+          {detail.schedule ? (
+            <View style={styles.infoRow}>
+              <View style={styles.infoIcon}>
+                <Feather name="clock" size={14} color={stylesVars.primary} />
+              </View>
+              <Text style={styles.infoText}>{detail.schedule}</Text>
             </View>
-            <View style={styles.statusBadge}>
-              <Text style={styles.statusText}>Open Now</Text>
+          ) : null}
+        </View>
+
+        {/* Mapa */}
+        {detail.coordinate ? (
+          <>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Ubicación</Text>
             </View>
-          </View>
+            <View style={styles.mapCard}>
+              <MapView
+                style={styles.map}
+                region={{
+                  ...detail.coordinate,
+                  latitudeDelta: 0.01,
+                  longitudeDelta: 0.01,
+                }}
+              >
+                <MapMarker coordinate={detail.coordinate} title={detail.name} />
+              </MapView>
+            </View>
 
-          <View style={styles.infoRow}>
-            <Feather name="map-pin" size={14} color={stylesVars.primary} />
-            <Text style={styles.infoText}>{content.address}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Feather name="phone" size={14} color={stylesVars.primary} />
-            <Text style={styles.infoText}>{content.phone}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Feather name="globe" size={14} color={stylesVars.primary} />
-            <Text style={styles.infoText}>{content.website}</Text>
-          </View>
-        </View>
+            {/* Botón Google Maps */}
+            <Pressable style={styles.mapsButton} onPress={openGoogleMaps}>
+              <Feather name="navigation" size={18} color="#FFFFFF" />
+              <Text style={styles.mapsButtonText}>Abrir en Google Maps</Text>
+            </Pressable>
+          </>
+        ) : null}
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Horario semanal</Text>
-        </View>
-        <View style={styles.scheduleCard}>
-          <View style={styles.scheduleRow}>
-            <Text style={styles.scheduleDay}>Lunes - Viernes</Text>
-            <Text style={styles.scheduleTime}>08:00 - 20:00</Text>
-          </View>
-          <View style={styles.scheduleRow}>
-            <Text style={styles.scheduleDay}>Sabado</Text>
-            <Text style={styles.scheduleTime}>09:00 - 18:00</Text>
-          </View>
-          <View style={styles.scheduleRow}>
-            <Text style={styles.scheduleDay}>Domingo</Text>
-            <Text style={styles.scheduleTime}>Cerrado</Text>
-          </View>
-        </View>
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Ubicacion</Text>
-        </View>
-        <View style={styles.mapCard}>
-          <MapView style={styles.map}>
-            {content.coordinate ? <MapMarker coordinate={content.coordinate} /> : null}
-          </MapView>
+        {/* Botones de acción */}
+        <View style={styles.actionsRow}>
+          {detail.phone ? (
+            <Pressable style={styles.actionButton} onPress={handleCall}>
+              <Feather name="phone" size={18} color={stylesVars.primary} />
+              <Text style={styles.actionButtonText}>Llamar</Text>
+            </Pressable>
+          ) : null}
+          <Pressable style={styles.actionButton} onPress={handleShare}>
+            <Feather name="share-2" size={18} color={stylesVars.primary} />
+            <Text style={styles.actionButtonText}>Compartir</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -173,6 +265,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 32,
   },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: stylesVars.muted,
+  },
+  backButton: {
+    marginTop: 12,
+    backgroundColor: stylesVars.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  backButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
   heroCard: {
     marginTop: 6,
     borderRadius: 24,
@@ -181,7 +294,7 @@ const styles = StyleSheet.create({
   },
   heroImage: {
     width: '100%',
-    height: 220,
+    height: 200,
   },
   heroBack: {
     position: 'absolute',
@@ -215,92 +328,109 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 6 },
   },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: stylesVars.text,
-  },
-  subtitle: {
-    marginTop: 4,
-    fontSize: 13,
-    color: stylesVars.muted,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 12,
-  },
-  badge: {
+  categoryBadge: {
+    alignSelf: 'flex-start',
     backgroundColor: '#FFF2E5',
     borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: 12,
   },
-  badgeText: {
-    fontSize: 10,
+  categoryBadgeText: {
+    fontSize: 11,
     color: stylesVars.primary,
     fontWeight: '700',
   },
-  statusBadge: {
-    backgroundColor: '#E6F6E9',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statusText: {
-    fontSize: 10,
-    color: '#2F9E44',
+  title: {
+    fontSize: 20,
     fontWeight: '700',
+    color: stylesVars.text,
+  },
+  description: {
+    marginTop: 8,
+    fontSize: 13,
+    color: stylesVars.muted,
+    lineHeight: 20,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
+    gap: 10,
+    marginTop: 14,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: stylesVars.border,
+  },
+  infoIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FFF2E5',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   infoText: {
-    fontSize: 12,
+    flex: 1,
+    fontSize: 13,
     color: stylesVars.text,
   },
   sectionHeader: {
     marginTop: 20,
+    marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: stylesVars.text,
   },
-  scheduleCard: {
-    marginTop: 10,
-    backgroundColor: stylesVars.card,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: stylesVars.border,
-  },
-  scheduleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  scheduleDay: {
-    fontSize: 12,
-    color: stylesVars.text,
-    fontWeight: '600',
-  },
-  scheduleTime: {
-    fontSize: 12,
-    color: stylesVars.muted,
-  },
   mapCard: {
-    marginTop: 10,
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: stylesVars.border,
   },
   map: {
-    height: 160,
+    height: 180,
+  },
+  mapsButton: {
+    marginTop: 12,
+    backgroundColor: stylesVars.primary,
+    borderRadius: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: stylesVars.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  mapsButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: stylesVars.border,
+  },
+  actionButtonText: {
+    color: stylesVars.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

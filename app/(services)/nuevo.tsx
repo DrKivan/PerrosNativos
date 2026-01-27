@@ -1,5 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -14,7 +13,7 @@ import {
   View,
 } from 'react-native';
 
-import { isMapAvailable, MapMarker, MapView } from '@/components/ui/map-view';
+import { MapMarker, MapView } from '@/components/ui/map-view';
 import LoadingOverlay from '@/components/ui/loading-overlay';
 import { supabase } from '@/src/lib/supabase';
 
@@ -70,7 +69,11 @@ export default function ServicioNuevo() {
       return;
     }
     if (!name.trim() || !address.trim()) {
-      setErrorMessage('Completa el nombre y la ubicacion.');
+      setErrorMessage('Completa el nombre y la direccion.');
+      return;
+    }
+    if (!coords) {
+      setErrorMessage('Selecciona la ubicacion en el mapa.');
       return;
     }
     if (!userId) {
@@ -91,6 +94,9 @@ export default function ServicioNuevo() {
       telefono_contacto: phone || null,
       web_o_facebook: website || null,
       ubicacion,
+      lat: coords?.latitude ?? null,
+      lng: coords?.longitude ?? null,
+      created_by: userId,
     });
 
     setLoading(false);
@@ -141,42 +147,26 @@ export default function ServicioNuevo() {
           </ScrollView>
 
           <Text style={styles.sectionLabel}>UBICACION</Text>
+          <Text style={styles.sectionHint}>Toca el mapa para seleccionar la ubicacion</Text>
           <View style={styles.mapCard}>
-            {isMapAvailable ? (
-              <MapView
-                style={styles.map}
-                region={region}
-                onPress={(event) => {
-                  const next = event.nativeEvent.coordinate;
-                  setCoords(next);
-                  setRegion((current) => ({ ...current, ...next }));
-                }}>
-                {coords ? <MapMarker coordinate={coords} /> : null}
-              </MapView>
-            ) : (
-              <View style={styles.mapFallback}>
-                <Text style={styles.mapFallbackText}>Mapa no disponible en Expo Go.</Text>
-                <Pressable
-                  style={styles.mapFallbackButton}
-                  onPress={async () => {
-                    const permission = await Location.requestForegroundPermissionsAsync();
-                    if (!permission.granted) return;
-                    const current = await Location.getCurrentPositionAsync({});
-                    const nextRegion = {
-                      latitude: current.coords.latitude,
-                      longitude: current.coords.longitude,
-                      latitudeDelta: 0.04,
-                      longitudeDelta: 0.04,
-                    };
-                    setRegion(nextRegion);
-                    setCoords({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
-                    setAddress('Tarija');
-                  }}>
-                  <Text style={styles.mapFallbackButtonText}>Usar ubicacion actual</Text>
-                </Pressable>
-              </View>
-            )}
+            <MapView
+              style={styles.map}
+              region={region}
+              onPress={(event) => {
+                const next = event.nativeEvent.coordinate;
+                setCoords(next);
+                setRegion((current) => ({ ...current, ...next }));
+                setAddress(`Tarija (${next.latitude.toFixed(4)}, ${next.longitude.toFixed(4)})`);
+              }}>
+              {coords ? <MapMarker coordinate={coords} /> : null}
+            </MapView>
           </View>
+          {coords && (
+            <View style={styles.locationConfirm}>
+              <Feather name="check-circle" size={16} color="#2F9E44" />
+              <Text style={styles.locationConfirmText}>Ubicacion seleccionada</Text>
+            </View>
+          )}
 
           <TextInput
             style={styles.input}
@@ -300,6 +290,11 @@ const styles = StyleSheet.create({
   categoryTextActive: {
     color: '#FFFFFF',
   },
+  sectionHint: {
+    fontSize: 11,
+    color: stylesVars.muted,
+    marginBottom: 8,
+  },
   mapCard: {
     borderRadius: 18,
     overflow: 'hidden',
@@ -308,31 +303,22 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   map: {
-    height: 160,
+    height: 200,
   },
-  mapFallback: {
-    height: 160,
+  locationConfirm: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F5E8D8',
-    paddingHorizontal: 16,
-    gap: 10,
+    gap: 6,
+    marginTop: 8,
+    backgroundColor: '#E6F6E9',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 10,
   },
-  mapFallbackText: {
+  locationConfirmText: {
     fontSize: 12,
-    color: stylesVars.muted,
-    textAlign: 'center',
-  },
-  mapFallbackButton: {
-    backgroundColor: stylesVars.primary,
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  mapFallbackButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
+    color: '#2F9E44',
+    fontWeight: '600',
   },
   error: {
     marginTop: 6,

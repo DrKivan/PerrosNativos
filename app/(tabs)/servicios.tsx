@@ -1,8 +1,8 @@
 import { Feather } from '@expo/vector-icons';
-import * as Location from 'expo-location';
-import { Link, useRouter } from 'expo-router';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 
-import { MapMarker, MapView } from '@/components/ui/map-view';
 import { supabase } from '@/src/lib/supabase';
 
 type ServiceItem = {
@@ -23,6 +22,7 @@ type ServiceItem = {
   phone?: string | null;
   address?: string | null;
   website?: string | null;
+  imageUrl?: string | null;
   coordinate?: { latitude: number; longitude: number };
 };
 
@@ -33,13 +33,23 @@ const filters = [
   { label: 'Pet Shop', value: 'PET_SHOP' },
   { label: 'Parques', value: 'PARQUE' },
   { label: 'Refugios', value: 'REFUGIO' },
+  { label: 'Mis servicios', value: 'MY_SERVICES' },
 ];
 
-const parsePoint = (value?: string | null) => {
-  if (!value) return undefined;
-  const match = value.match(/POINT\((-?\d+\.?\d*) (-?\d+\.?\d*)\)/);
-  if (!match) return undefined;
-  return { longitude: Number(match[1]), latitude: Number(match[2]) };
+const typeLabels: Record<string, string> = {
+  VETERINARIA: 'Veterinaria',
+  VACUNACION: 'Vacunación',
+  PET_SHOP: 'Pet Shop',
+  PARQUE: 'Parque',
+  REFUGIO: 'Refugio',
+};
+
+const typeIcons: Record<string, string> = {
+  VETERINARIA: 'plus',
+  VACUNACION: 'activity',
+  PET_SHOP: 'shopping-bag',
+  PARQUE: 'sun',
+  REFUGIO: 'home',
 };
 
 export default function Servicios() {
@@ -49,12 +59,16 @@ export default function Servicios() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [region, setRegion] = useState({
-    latitude: -21.5355,
-    longitude: -64.7295,
-    latitudeDelta: 0.07,
-    longitudeDelta: 0.07,
-  });
+  const [userId, setUserId] = useState<string | null>(null);
+
+  // Load current user
+  useEffect(() => {
+    const loadUser = async () => {
+      const { data } = await supabase.auth.getSession();
+      setUserId(data.session?.user?.id ?? null);
+    };
+    loadUser();
+  }, []);
 
   const loadServices = useCallback(async () => {
     setLoading(true);
@@ -62,60 +76,54 @@ export default function Servicios() {
     let query = supabase
       .from('services')
       .select(
-        'id, nombre, tipo, descripcion, telefono_contacto, web_o_facebook, ubicacion:ST_AsText(ubicacion)'
+        'id, nombre, tipo, descripcion, telefono_contacto, web_o_facebook, horario_atencion, created_by, foto_url, lat, lng'
       )
-      .order('nombre', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(50);
 
-    if (filter.value !== 'ALL') {
+    if (filter.value === 'MY_SERVICES') {
+      if (userId) {
+        query = query.eq('created_by', userId);
+      } else {
+        setServices([]);
+        setLoading(false);
+        return;
+      }
+    } else if (filter.value !== 'ALL') {
       query = query.eq('tipo', filter.value);
     }
 
     const { data, error } = await query;
 
+    console.log('services-query', { data, error });
+
     if (!error && data) {
-      const mapped = (data ?? []).map((item) => ({
+      const mapped = (data ?? []).map((item: any) => ({
         id: item.id,
         name: item.nombre,
         type: item.tipo,
         description: item.descripcion,
         phone: item.telefono_contacto,
         website: item.web_o_facebook,
-        address: '',
-        coordinate: parsePoint(item.ubicacion as unknown as string), // ✅ fix TS
+        address: item.horario_atencion || 'Tarija',
+        imageUrl: item.foto_url,
+        coordinate: item.lat && item.lng ? { latitude: item.lat, longitude: item.lng } : undefined,
       }));
 
       setServices(mapped);
+    } else {
+      setServices([]);
     }
 
     setLoading(false);
-  }, [filter.value]);
+  }, [filter.value, userId]);
 
-  useEffect(() => {
-    let isMounted = true;
-    const loadLocation = async () => {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) return;
-      const current = await Location.getCurrentPositionAsync({});
-      if (!isMounted) return;
-
-      setRegion({
-        latitude: current.coords.latitude,
-        longitude: current.coords.longitude,
-        latitudeDelta: 0.05,
-        longitudeDelta: 0.05,
-      });
-    };
-
-    loadLocation();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    loadServices();
-  }, [loadServices]);
+  // Reload when screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      loadServices();
+    }, [loadServices])
+  );
 
   const filtered = useMemo(() => {
     if (!search.trim()) return services;
@@ -133,12 +141,11 @@ export default function Servicios() {
 
         <Text style={styles.headerTitle}>Servicios en Tarija</Text>
 
-        <Pressable style={styles.iconButton}>
-          <Feather name="bell" size={18} color={stylesVars.text} />
+        <Pressable style={styles.iconButton} onPress={loadServices}>
+          <Feather name="refresh-cw" size={18} color={stylesVars.text} />
         </Pressable>
       </View>
 
-      {/* ✅ UN SOLO SCROLL VERTICAL (EVITA SALTOS Y ESPACIOS RAROS) */}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.page}
@@ -151,12 +158,19 @@ export default function Servicios() {
         >
           {filters.map((item) => {
             const active = item.value === filter.value;
+            const isMyServices = item.value === 'MY_SERVICES';
             return (
               <Pressable
                 key={item.value}
-                style={[styles.filterPill, active && styles.filterPillActive]}
+                style={[
+                  styles.filterPill,
+                  active && styles.filterPillActive,
+                  isMyServices && styles.filterPillMy,
+                  isMyServices && active && styles.filterPillMyActive,
+                ]}
                 onPress={() => setFilter(item)}
               >
+                {isMyServices && <Feather name="user" size={12} color={active ? '#FFFFFF' : stylesVars.primary} />}
                 <Text style={[styles.filterText, active && styles.filterTextActive]}>
                   {item.label}
                 </Text>
@@ -165,7 +179,7 @@ export default function Servicios() {
           })}
         </ScrollView>
 
-        {/* ✅ BUSCADOR (PEGADO DEBAJO DE LOS BOTONES, MISMO LOOK QUE SOS) */}
+        {/* BUSCADOR */}
         <View style={styles.searchBar}>
           <Feather name="search" size={16} color={stylesVars.muted} />
           <TextInput
@@ -175,66 +189,95 @@ export default function Servicios() {
             value={search}
             onChangeText={setSearch}
           />
-          <Feather name="mic" size={16} color={stylesVars.muted} />
         </View>
 
-        {/* MAP CARD */}
-        <View style={styles.mapCard}>
-          <MapView style={styles.map} region={region} onRegionChangeComplete={setRegion}>
-            {filtered.map((item) =>
-              item.coordinate ? (
-                <MapMarker
-                  key={item.id}
-                  coordinate={item.coordinate}
-                  title={item.name}
-                  description={item.type}
-                />
-              ) : null
-            )}
-          </MapView>
-        </View>
-
-        {/* LISTA */}
+        {/* LISTA DE SERVICIOS */}
         <View style={styles.listWrap}>
-          {loading
-            ? Array.from({ length: 2 }).map((_, index) => (
-                <View key={`service-skel-${index}`} style={styles.listSkeleton} />
-              ))
-            : filtered.map((item) => (
-                <Link
-                  key={item.id}
-                  href={{ pathname: '/(services)/[id]', params: { id: String(item.id) } }}
-                  asChild
-                >
-                  <Pressable style={styles.card}>
-                    <View style={styles.cardHeader}>
-                      <View style={styles.serviceIcon}>
-                        <Feather name="plus" size={14} color={stylesVars.primary} />
-                      </View>
-
-                      <View style={styles.cardInfo}>
-                        <Text style={styles.cardTitle}>{item.name}</Text>
-                        <Text style={styles.cardSubtitle}>{item.type}</Text>
-                      </View>
-
-                      <View style={styles.badge}>
-                        <Text style={styles.badgeText}>Abierto</Text>
-                      </View>
+          {loading ? (
+            Array.from({ length: 3 }).map((_, index) => (
+              <View key={`service-skel-${index}`} style={styles.listSkeleton} />
+            ))
+          ) : filtered.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Feather name="inbox" size={40} color={stylesVars.muted} />
+              <Text style={styles.emptyTitle}>
+                {filter.value === 'MY_SERVICES' ? 'No has publicado servicios' : 'No hay servicios'}
+              </Text>
+              <Text style={styles.emptySubtitle}>
+                {filter.value === 'MY_SERVICES'
+                  ? 'Toca el boton + para agregar uno'
+                  : 'No se encontraron servicios en esta categoria'}
+              </Text>
+            </View>
+          ) : (
+            filtered.map((item) => (
+              <Link
+                key={item.id}
+                href={{ pathname: '/(services)/[id]', params: { id: String(item.id) } }}
+                asChild
+              >
+                <Pressable style={styles.card}>
+                  <View style={styles.cardHeader}>
+                    <View style={styles.serviceIcon}>
+                      <Feather
+                        name={(typeIcons[item.type] as any) || 'map-pin'}
+                        size={16}
+                        color={stylesVars.primary}
+                      />
                     </View>
 
-                    <View style={styles.cardActions}>
-                      <Pressable style={styles.cardButton}>
+                    <View style={styles.cardInfo}>
+                      <Text style={styles.cardTitle}>{item.name}</Text>
+                      <Text style={styles.cardSubtitle}>
+                        {typeLabels[item.type] || item.type}
+                      </Text>
+                      {item.address ? (
+                        <Text style={styles.cardAddress} numberOfLines={1}>
+                          📍 {item.address}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {filter.value === 'MY_SERVICES' && (
+                      <View style={styles.editBadge}>
+                        <Feather name="edit-2" size={12} color={stylesVars.primary} />
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.cardActions}>
+                    {item.phone && item.phone !== '-' ? (
+                      <Pressable
+                        style={styles.cardButton}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          Linking.openURL(`tel:${item.phone}`);
+                        }}
+                      >
                         <Feather name="phone" size={14} color={stylesVars.primary} />
                         <Text style={styles.cardButtonText}>Llamar</Text>
                       </Pressable>
+                    ) : null}
 
-                      <Pressable style={styles.cardPrimary}>
-                        <Text style={styles.cardPrimaryText}>Como llegar</Text>
-                      </Pressable>
-                    </View>
-                  </Pressable>
-                </Link>
-              ))}
+                    <Pressable
+                      style={styles.cardPrimary}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        if (item.coordinate) {
+                          const { latitude, longitude } = item.coordinate;
+                          const url = `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
+                          Linking.openURL(url);
+                        }
+                      }}
+                    >
+                      <Feather name="navigation" size={14} color="#FFFFFF" />
+                      <Text style={styles.cardPrimaryText}>Como llegar</Text>
+                    </Pressable>
+                  </View>
+                </Pressable>
+              </Link>
+            ))
+          )}
         </View>
       </ScrollView>
 
@@ -289,7 +332,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
   },
 
-  // ✅ contenedor del scroll
   page: {
     paddingBottom: 140,
   },
@@ -297,25 +339,36 @@ const styles = StyleSheet.create({
   filterRow: {
     paddingHorizontal: 18,
     paddingBottom: 12,
-    gap: 10,
+    gap: 8,
     alignItems: 'flex-start',
   },
 
   filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderRadius: 16,
     backgroundColor: '#FFF0DA',
   },
   filterPillActive: { backgroundColor: stylesVars.primary },
+  filterPillMy: {
+    backgroundColor: '#FFF8F1',
+    borderWidth: 1,
+    borderColor: stylesVars.primary,
+  },
+  filterPillMyActive: {
+    backgroundColor: stylesVars.primary,
+    borderColor: stylesVars.primary,
+  },
 
-  filterText: { fontSize: 13, color: stylesVars.muted, fontWeight: '600' },
+  filterText: { fontSize: 12, color: stylesVars.muted, fontWeight: '600' },
   filterTextActive: { color: '#FFFFFF' },
 
-  // ✅ BUSCADOR estilo SOS pero sin position absolute
   searchBar: {
     marginHorizontal: 18,
-    marginBottom: 12, // ✅ pegado al mapa
+    marginBottom: 16,
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     paddingHorizontal: 16,
@@ -334,21 +387,8 @@ const styles = StyleSheet.create({
     color: stylesVars.text,
   },
 
-  mapCard: {
-    marginHorizontal: 18,
-    borderRadius: 24,
-    overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
-    shadowColor: stylesVars.shadow,
-    shadowOpacity: 0.5,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  map: { height: 260 },
-
   listWrap: {
     paddingHorizontal: 18,
-    paddingTop: 16,
     gap: 12,
   },
 
@@ -361,12 +401,12 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 },
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
 
   serviceIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#FFF1E4',
     alignItems: 'center',
     justifyContent: 'center',
@@ -376,14 +416,16 @@ const styles = StyleSheet.create({
 
   cardTitle: { fontSize: 14, fontWeight: '700', color: stylesVars.text },
   cardSubtitle: { fontSize: 12, color: stylesVars.muted, marginTop: 2 },
+  cardAddress: { fontSize: 11, color: stylesVars.muted, marginTop: 4 },
 
-  badge: {
-    backgroundColor: '#E6F6E9',
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+  editBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFF1E4',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  badgeText: { fontSize: 10, color: '#2F9E44', fontWeight: '700' },
 
   cardActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
 
@@ -401,6 +443,8 @@ const styles = StyleSheet.create({
 
   cardPrimary: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     backgroundColor: stylesVars.primary,
     borderRadius: 14,
     alignItems: 'center',
@@ -427,8 +471,25 @@ const styles = StyleSheet.create({
   },
 
   listSkeleton: {
-    height: 120,
+    height: 110,
     borderRadius: 20,
     backgroundColor: '#F2E6DC',
+  },
+
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: stylesVars.text,
+    marginTop: 12,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: stylesVars.muted,
+    textAlign: 'center',
   },
 });
