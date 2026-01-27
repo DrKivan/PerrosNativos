@@ -1,43 +1,43 @@
-import { Feather, FontAwesome } from '@expo/vector-icons';
-import { Link, router } from 'expo-router';
-import React, { useState } from 'react';
+import { Feather, FontAwesome } from "@expo/vector-icons";
+import { Link, router } from "expo-router";
+import React, { useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+} from "react-native";
 
-import LoadingOverlay from '@/components/ui/loading-overlay';
-import { supabase } from '@/src/lib/supabase';
+import LoadingOverlay from "@/components/ui/loading-overlay";
+import { supabase } from "@/src/lib/supabase";
 
 export default function Registrar() {
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [infoMessage, setInfoMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
 
   const handleRegister = async () => {
-    setErrorMessage('');
-    setInfoMessage('');
+    setErrorMessage("");
+    setInfoMessage("");
 
     if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
-      setErrorMessage('Completa todos los campos.');
+      setErrorMessage("Completa todos los campos.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setErrorMessage('Las contrasenas no coinciden.');
+      setErrorMessage("Las contrasenas no coinciden.");
       return;
     }
 
@@ -49,27 +49,27 @@ export default function Registrar() {
 
     if (error) {
       setLoading(false);
-      setErrorMessage('No se pudo crear la cuenta. Intenta de nuevo.');
+      setErrorMessage("No se pudo crear la cuenta. Intenta de nuevo.");
       return;
     }
 
     const user = data.user;
     if (user) {
-      const { error: profileError } = await supabase.from('profiles').insert({
+      const { error: profileError } = await supabase.from("profiles").insert({
         id: user.id,
         full_name: fullName.trim(),
       });
 
       if (profileError) {
         setLoading(false);
-        setErrorMessage('Cuenta creada, pero falta completar el perfil.');
+        setErrorMessage("Cuenta creada, pero falta completar el perfil.");
         return;
       }
     }
 
     setLoading(false);
-    setInfoMessage('Cuenta creada. Revisa tu correo para confirmar.');
-    router.replace('/(auth)/login');
+    setInfoMessage("Cuenta creada. Revisa tu correo para confirmar.");
+    router.replace("/(auth)/login");
   };
 
   return (
@@ -81,8 +81,12 @@ export default function Registrar() {
       </View>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+        >
           <Pressable style={styles.backButton} onPress={() => router.back()}>
             <Feather name="arrow-left" size={20} color={stylesVars.text} />
           </Pressable>
@@ -90,12 +94,18 @@ export default function Registrar() {
           <View style={styles.card}>
             <View style={styles.logoWrapper}>
               <View style={styles.logoCircle}>
-                <Feather name="user-plus" size={30} color={stylesVars.primary} />
+                <Feather
+                  name="user-plus"
+                  size={30}
+                  color={stylesVars.primary}
+                />
               </View>
             </View>
 
             <Text style={styles.title}>Unete a la manada</Text>
-            <Text style={styles.subtitle}>Crea tu cuenta para conectar con amantes de mascotas.</Text>
+            <Text style={styles.subtitle}>
+              Crea tu cuenta para conectar con amantes de mascotas.
+            </Text>
 
             <Text style={styles.label}>NOMBRE COMPLETO</Text>
             <View style={styles.inputWrapper}>
@@ -135,7 +145,11 @@ export default function Registrar() {
                 onChangeText={setPassword}
               />
               <Pressable onPress={() => setShowPassword((prev) => !prev)}>
-                <Feather name={showPassword ? 'eye' : 'eye-off'} size={18} color={stylesVars.muted} />
+                <Feather
+                  name={showPassword ? "eye" : "eye-off"}
+                  size={18}
+                  color={stylesVars.muted}
+                />
               </Pressable>
             </View>
 
@@ -151,16 +165,34 @@ export default function Registrar() {
                 onChangeText={setConfirmPassword}
               />
               <Pressable onPress={() => setShowConfirm((prev) => !prev)}>
-                <Feather name={showConfirm ? 'eye' : 'eye-off'} size={18} color={stylesVars.muted} />
+                <Feather
+                  name={showConfirm ? "eye" : "eye-off"}
+                  size={18}
+                  color={stylesVars.muted}
+                />
               </Pressable>
             </View>
 
-            {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
-            {infoMessage ? <Text style={styles.info}>{infoMessage}</Text> : null}
+            {errorMessage ? (
+              <Text style={styles.error}>{errorMessage}</Text>
+            ) : null}
+            {infoMessage ? (
+              <Text style={styles.info}>{infoMessage}</Text>
+            ) : null}
 
-            <Pressable style={styles.primaryButton} onPress={handleRegister} disabled={loading}>
-              <Text style={styles.primaryButtonText}>{loading ? 'Creando cuenta...' : 'Crear cuenta'}</Text>
-              <Feather name="arrow-right" size={18} color={stylesVars.buttonText} />
+            <Pressable
+              style={styles.primaryButton}
+              onPress={handleRegister}
+              disabled={loading}
+            >
+              <Text style={styles.primaryButtonText}>
+                {loading ? "Creando cuenta..." : "Crear cuenta"}
+              </Text>
+              <Feather
+                name="arrow-right"
+                size={18}
+                color={stylesVars.buttonText}
+              />
             </Pressable>
 
             <View style={styles.dividerRow}>
@@ -196,18 +228,18 @@ export default function Registrar() {
 }
 
 const stylesVars = {
-  background: '#F8F1E9',
-  card: '#FFF8F1',
-  primary: '#F49A6C',
-  primaryDark: '#E68958',
-  text: '#3E2B22',
-  muted: '#8B7A6D',
-  placeholder: '#B6A79A',
-  border: '#E8D8CC',
-  inputBg: '#FFF2E6',
-  buttonText: '#FFFFFF',
-  link: '#59B3A5',
-  shadow: '#E9DED4',
+  background: "#F8F1E9",
+  card: "#FFF8F1",
+  primary: "#F49A6C",
+  primaryDark: "#E68958",
+  text: "#3E2B22",
+  muted: "#8B7A6D",
+  placeholder: "#B6A79A",
+  border: "#E8D8CC",
+  inputBg: "#FFF2E6",
+  buttonText: "#FFFFFF",
+  link: "#59B3A5",
+  shadow: "#E9DED4",
 };
 
 const styles = StyleSheet.create({
@@ -223,20 +255,20 @@ const styles = StyleSheet.create({
     backgroundColor: stylesVars.background,
   },
   circleLarge: {
-    position: 'absolute',
+    position: "absolute",
     width: 220,
     height: 220,
     borderRadius: 110,
-    backgroundColor: '#FBEFE3',
+    backgroundColor: "#FBEFE3",
     top: -60,
     right: -80,
   },
   circleSmall: {
-    position: 'absolute',
+    position: "absolute",
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: '#FCE5D7',
+    backgroundColor: "#FCE5D7",
     bottom: 40,
     left: -30,
   },
@@ -248,9 +280,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#FFF8F1',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#FFF8F1",
+    alignItems: "center",
+    justifyContent: "center",
     marginTop: 12,
     marginBottom: 10,
     shadowColor: stylesVars.shadow,
@@ -270,28 +302,28 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   logoWrapper: {
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: 16,
   },
   logoCircle: {
     width: 86,
     height: 86,
     borderRadius: 43,
-    backgroundColor: '#FFF1E4',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#FFF1E4",
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
     fontSize: 26,
-    fontWeight: '700',
+    fontWeight: "700",
     color: stylesVars.text,
-    textAlign: 'center',
+    textAlign: "center",
   },
   subtitle: {
     marginTop: 6,
     fontSize: 14,
     color: stylesVars.muted,
-    textAlign: 'center',
+    textAlign: "center",
     marginBottom: 22,
   },
   label: {
@@ -301,8 +333,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
     backgroundColor: stylesVars.inputBg,
     borderRadius: 14,
@@ -318,12 +350,12 @@ const styles = StyleSheet.create({
     color: stylesVars.text,
   },
   error: {
-    color: '#C24D39',
+    color: "#C24D39",
     fontSize: 13,
     marginBottom: 8,
   },
   info: {
-    color: '#3B7F6F',
+    color: "#3B7F6F",
     fontSize: 13,
     marginBottom: 10,
   },
@@ -332,9 +364,9 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingVertical: 14,
     paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 8,
     shadowColor: stylesVars.primaryDark,
     shadowOpacity: 0.4,
@@ -344,11 +376,11 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: stylesVars.buttonText,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     marginVertical: 18,
     gap: 10,
   },
@@ -363,7 +395,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   socialRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
     marginBottom: 18,
   },
@@ -371,22 +403,22 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 16,
     paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
     gap: 8,
     borderWidth: 1,
     borderColor: stylesVars.border,
-    backgroundColor: '#FFFDFC',
+    backgroundColor: "#FFFDFC",
   },
   socialText: {
     color: stylesVars.text,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     gap: 6,
   },
   footerText: {
@@ -396,6 +428,6 @@ const styles = StyleSheet.create({
   footerLink: {
     color: stylesVars.primary,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });

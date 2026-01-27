@@ -1,20 +1,20 @@
-import { Feather } from '@expo/vector-icons';
-import { Link, router } from 'expo-router';
-import React, { useState } from 'react';
+import { Feather } from "@expo/vector-icons";
+import { Link, router } from "expo-router";
+import React, { useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+} from "react-native";
 
 export default function RecuperarContrasena() {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState("");
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -24,8 +24,12 @@ export default function RecuperarContrasena() {
       </View>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+        >
           <Pressable style={styles.backButton} onPress={() => router.back()}>
             <Feather name="arrow-left" size={20} color={stylesVars.text} />
           </Pressable>
@@ -58,7 +62,11 @@ export default function RecuperarContrasena() {
 
             <Pressable style={styles.primaryButton} disabled>
               <Text style={styles.primaryButtonText}>Enviar enlace</Text>
-              <Feather name="arrow-right" size={18} color={stylesVars.buttonText} />
+              <Feather
+                name="arrow-right"
+                size={18}
+                color={stylesVars.buttonText}
+              />
             </Pressable>
 
             <View style={styles.footerRow}>
@@ -77,18 +85,18 @@ export default function RecuperarContrasena() {
 }
 
 const stylesVars = {
-  background: '#F8F1E9',
-  card: '#FFF8F1',
-  primary: '#F49A6C',
-  primaryDark: '#E68958',
-  text: '#3E2B22',
-  muted: '#8B7A6D',
-  placeholder: '#B6A79A',
-  border: '#E8D8CC',
-  inputBg: '#FFF2E6',
-  buttonText: '#FFFFFF',
-  link: '#59B3A5',
-  shadow: '#E9DED4',
+  background: "#F8F1E9",
+  card: "#FFF8F1",
+  primary: "#F49A6C",
+  primaryDark: "#E68958",
+  text: "#3E2B22",
+  muted: "#8B7A6D",
+  placeholder: "#B6A79A",
+  border: "#E8D8CC",
+  inputBg: "#FFF2E6",
+  buttonText: "#FFFFFF",
+  link: "#59B3A5",
+  shadow: "#E9DED4",
 };
 
 const styles = StyleSheet.create({
@@ -104,20 +112,20 @@ const styles = StyleSheet.create({
     backgroundColor: stylesVars.background,
   },
   circleLarge: {
-    position: 'absolute',
+    position: "absolute",
     width: 220,
     height: 220,
     borderRadius: 110,
-    backgroundColor: '#FBEFE3',
+    backgroundColor: "#FBEFE3",
     top: -60,
     right: -80,
   },
   circleSmall: {
-    position: 'absolute',
+    position: "absolute",
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: '#FCE5D7',
+    backgroundColor: "#FCE5D7",
     bottom: 40,
     left: -30,
   },
@@ -129,9 +137,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#FFF8F1',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#FFF8F1",
+    alignItems: "center",
+    justifyContent: "center",
     marginTop: 12,
     marginBottom: 10,
     shadowColor: stylesVars.shadow,
@@ -151,28 +159,28 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   logoWrapper: {
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: 16,
   },
   logoCircle: {
     width: 86,
     height: 86,
     borderRadius: 43,
-    backgroundColor: '#FFF1E4',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#FFF1E4",
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: "700",
     color: stylesVars.text,
-    textAlign: 'center',
+    textAlign: "center",
   },
   subtitle: {
     marginTop: 6,
     fontSize: 14,
     color: stylesVars.muted,
-    textAlign: 'center',
+    textAlign: "center",
     marginBottom: 22,
   },
   label: {
@@ -182,8 +190,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
     backgroundColor: stylesVars.inputBg,
     borderRadius: 14,
@@ -199,23 +207,23 @@ const styles = StyleSheet.create({
     color: stylesVars.text,
   },
   primaryButton: {
-    backgroundColor: '#F2B394',
+    backgroundColor: "#F2B394",
     borderRadius: 18,
     paddingVertical: 14,
     paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 8,
   },
   primaryButtonText: {
     color: stylesVars.buttonText,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     gap: 6,
     marginTop: 20,
   },
@@ -226,6 +234,6 @@ const styles = StyleSheet.create({
   footerLink: {
     color: stylesVars.primary,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });
