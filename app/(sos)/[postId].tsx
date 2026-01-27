@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Linking,
   Pressable,
   SafeAreaView,
@@ -104,12 +105,32 @@ export default function SosDetalle() {
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<SosDetail | null>(null);
   const [sightings, setSightings] = useState<Sighting[]>([]);
+  const [contactPhone, setContactPhone] = useState<string | null>(null);
   const [region, setRegion] = useState({
     latitude: -21.5355,
     longitude: -64.7295,
     latitudeDelta: 0.06,
     longitudeDelta: 0.06,
   });
+
+  const handleCall = async () => {
+    if (!postId) return;
+    const phone = contactPhone;
+    if (!phone) {
+      Alert.alert('Contacto', 'No hay telefono disponible para esta alerta.');
+      return;
+    }
+    Alert.alert('Contacto', phone, [
+      { text: 'Cerrar', style: 'cancel' },
+      {
+        text: 'Llamar',
+        onPress: () => {
+          const sanitized = phone.replace(/\s+/g, '');
+          Linking.openURL(`tel:${sanitized}`);
+        },
+      },
+    ]);
+  };
 
   const handleNavigate = () => {
     if (!detail?.coordinate && !detail?.locationText) return;
@@ -162,6 +183,16 @@ export default function SosDetalle() {
             longitudeDelta: 0.05,
           });
         }
+      }
+
+      const { data: contactRows, error: contactError } = await supabase.rpc('get_contact_for_post', {
+        post_id: Number(postId),
+      });
+      if (!isMounted) return;
+      if (contactError || !contactRows || !Array.isArray(contactRows) || !contactRows[0]?.telefono) {
+        setContactPhone(null);
+      } else {
+        setContactPhone(contactRows[0].telefono as string);
       }
 
       const { data: sightingRows } = await supabase
@@ -270,11 +301,20 @@ export default function SosDetalle() {
         </View>
 
         <View style={styles.actionRow}>
-          <Pressable style={styles.secondaryButton}>
-            <Text style={styles.secondaryText}>Ultima ubicacion</Text>
+          <Pressable
+            style={[styles.secondaryButton, !contactPhone && styles.secondaryButtonDisabled]}
+            onPress={contactPhone ? handleCall : undefined}
+            disabled={!contactPhone}>
+            <View style={styles.buttonContent}>
+              <Feather name="phone" size={14} color={contactPhone ? stylesVars.primary : stylesVars.muted} />
+              <Text style={[styles.secondaryText, !contactPhone && styles.secondaryTextDisabled]}>Llamar</Text>
+            </View>
           </Pressable>
           <Pressable style={styles.primaryButton} onPress={handleNavigate}>
-            <Text style={styles.primaryText}>Navegar</Text>
+            <View style={styles.buttonContent}>
+              <Feather name="navigation" size={14} color="#FFFFFF" />
+              <Text style={styles.primaryText}>Navegar</Text>
+            </View>
           </Pressable>
         </View>
       </ScrollView>
@@ -441,10 +481,21 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
+  secondaryButtonDisabled: {
+    backgroundColor: '#F2E6DC',
+  },
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   secondaryText: {
     color: stylesVars.primary,
     fontSize: 12,
     fontWeight: '700',
+  },
+  secondaryTextDisabled: {
+    color: stylesVars.muted,
   },
   primaryButton: {
     flex: 1,
