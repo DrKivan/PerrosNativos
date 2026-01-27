@@ -1,42 +1,43 @@
-import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
-import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+} from "react-native";
 
-import LoadingOverlay from '@/components/ui/loading-overlay';
-import { supabase } from '@/src/lib/supabase';
+import LoadingOverlay from "@/components/ui/loading-overlay";
+import { supabase } from "@/src/lib/supabase";
 
 const genders = [
-  { label: 'Macho', value: 'MACHO' },
-  { label: 'Hembra', value: 'HEMBRA' },
-  { label: 'Desconocido', value: 'DESCONOCIDO' },
+  { label: "Macho", value: "MACHO" },
+  { label: "Hembra", value: "HEMBRA" },
+  { label: "Desconocido", value: "DESCONOCIDO" },
 ];
 
 export default function PetEditar() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [loading, setLoading] = useState(false);
   const [imageUri, setImageUri] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [breed, setBreed] = useState('');
+  const [originalImageUri, setOriginalImageUri] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [breed, setBreed] = useState("");
   const [gender, setGender] = useState(genders[0]);
-  const [birthDate, setBirthDate] = useState('');
-  const [weight, setWeight] = useState('');
-  const [color, setColor] = useState('');
-  const [traits, setTraits] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [birthDate, setBirthDate] = useState("");
+  const [weight, setWeight] = useState("");
+  const [color, setColor] = useState("");
+  const [traits, setTraits] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,20 +49,23 @@ export default function PetEditar() {
 
       if (!id) return;
       const { data } = await supabase
-        .from('pets')
-        .select('nombre, raza, genero, fecha_nacimiento, peso_kg, rasgos_distintivos, foto_perfil, color')
-        .eq('id', id)
+        .from("pets")
+        .select(
+          "nombre, raza, genero, fecha_nacimiento, peso_kg, rasgos_distintivos, foto_perfil, color",
+        )
+        .eq("id", id)
         .single();
       if (!isMounted || !data) return;
-      setName(data.nombre || '');
-      setBreed(data.raza || '');
+      setName(data.nombre || "");
+      setBreed(data.raza || "");
       const found = genders.find((item) => item.value === data.genero);
       setGender(found ?? genders[0]);
-      setBirthDate(data.fecha_nacimiento ?? '');
-      setWeight(data.peso_kg ? String(data.peso_kg) : '');
-      setColor(data.color ?? '');
-      setTraits(data.rasgos_distintivos ?? '');
+      setBirthDate(data.fecha_nacimiento ?? "");
+      setWeight(data.peso_kg ? String(data.peso_kg) : "");
+      setColor(data.color ?? "");
+      setTraits(data.rasgos_distintivos ?? "");
       setImageUri(data.foto_perfil ?? null);
+      setOriginalImageUri(data.foto_perfil ?? null);
     };
     load();
     return () => {
@@ -70,10 +74,10 @@ export default function PetEditar() {
   }, [id]);
 
   const handlePickImage = async () => {
-    setErrorMessage('');
+    setErrorMessage("");
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      setErrorMessage('Necesitamos permiso para acceder a tus fotos.');
+      setErrorMessage("Necesitamos permiso para acceder a tus fotos.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -87,13 +91,13 @@ export default function PetEditar() {
   };
 
   const handleSave = async () => {
-    setErrorMessage('');
+    setErrorMessage("");
     if (!userId) {
-      setErrorMessage('Necesitas iniciar sesion para guardar.');
+      setErrorMessage("Necesitas iniciar sesion para guardar.");
       return;
     }
     if (!name.trim()) {
-      setErrorMessage('Agrega el nombre de tu mascota.');
+      setErrorMessage("Agrega el nombre de tu mascota.");
       return;
     }
 
@@ -102,7 +106,7 @@ export default function PetEditar() {
 
     if (!petId) {
       const { data, error } = await supabase
-        .from('pets')
+        .from("pets")
         .insert({
           owner_id: userId,
           nombre: name.trim(),
@@ -113,17 +117,17 @@ export default function PetEditar() {
           color: color.trim() || null,
           rasgos_distintivos: traits.trim() || null,
         })
-        .select('id')
+        .select("id")
         .single();
       if (error || !data) {
         setLoading(false);
-        setErrorMessage('No se pudo guardar la mascota.');
+        setErrorMessage("No se pudo guardar la mascota.");
         return;
       }
       petId = data.id;
     } else {
       const { error } = await supabase
-        .from('pets')
+        .from("pets")
         .update({
           nombre: name.trim(),
           raza: breed.trim() || null,
@@ -133,38 +137,47 @@ export default function PetEditar() {
           color: color.trim() || null,
           rasgos_distintivos: traits.trim() || null,
         })
-        .eq('id', petId);
+        .eq("id", petId);
       if (error) {
         setLoading(false);
-        setErrorMessage('No se pudo actualizar la mascota.');
+        setErrorMessage("No se pudo actualizar la mascota.");
         return;
       }
     }
 
-    if (imageUri && petId) {
+    const imageChanged =
+      imageUri && imageUri !== originalImageUri && !imageUri.startsWith("http");
+    if (imageChanged && petId) {
       const manipulated = await manipulateAsync(
         imageUri,
         [{ resize: { width: 1200 } }],
-        { compress: 0.7, format: SaveFormat.JPEG }
+        { compress: 0.7, format: SaveFormat.JPEG },
       );
       const response = await fetch(manipulated.uri);
       const buffer = await response.arrayBuffer();
       const filePath = `${userId}/${petId}.jpg`;
       const { error: uploadError } = await supabase.storage
-        .from('mascotas')
-        .upload(filePath, new Uint8Array(buffer), { contentType: 'image/jpeg', upsert: true });
+        .from("mascotas")
+        .upload(filePath, new Uint8Array(buffer), {
+          contentType: "image/jpeg",
+          upsert: true,
+        });
 
       if (uploadError) {
-        console.error('pet-avatar-upload-error', uploadError);
+        console.error("pet-avatar-upload-error", uploadError);
       } else {
-        const { data: publicUrl } = supabase.storage.from('mascotas').getPublicUrl(filePath);
-        console.log('pet-avatar-public-url', publicUrl.publicUrl);
+        const { data: publicUrl } = supabase.storage
+          .from("mascotas")
+          .getPublicUrl(filePath);
+        // Agregar timestamp para evitar caché
+        const urlWithCacheBuster = `${publicUrl.publicUrl}?t=${Date.now()}`;
+        console.log("pet-avatar-public-url", urlWithCacheBuster);
         const { error: updateError } = await supabase
-          .from('pets')
-          .update({ foto_perfil: publicUrl.publicUrl })
-          .eq('id', petId);
+          .from("pets")
+          .update({ foto_perfil: urlWithCacheBuster })
+          .eq("id", petId);
         if (updateError) {
-          console.error('pet-avatar-update-error', updateError);
+          console.error("pet-avatar-update-error", updateError);
         }
       }
     }
@@ -176,28 +189,46 @@ export default function PetEditar() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <LoadingOverlay visible={loading} variant="post" title="Guardando" />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.header}>
             <Pressable onPress={() => router.back()}>
               <Feather name="arrow-left" size={18} color={stylesVars.text} />
             </Pressable>
-            <Text style={styles.headerTitle}>{id ? 'Editar mascota' : 'Agregar mascota'}</Text>
+            <Text style={styles.headerTitle}>
+              {id ? "Editar mascota" : "Agregar mascota"}
+            </Text>
             <Pressable>
-              <Feather name="more-horizontal" size={18} color={stylesVars.text} />
+              <Feather
+                name="more-horizontal"
+                size={18}
+                color={stylesVars.text}
+              />
             </Pressable>
           </View>
 
           <Pressable style={styles.photoCard} onPress={handlePickImage}>
             {imageUri ? (
-              <Image source={{ uri: imageUri }} style={styles.photoPreview} contentFit="cover" />
+              <Image
+                source={{ uri: imageUri }}
+                style={styles.photoPreview}
+                contentFit="cover"
+              />
             ) : (
               <View style={styles.photoContent}>
                 <View style={styles.photoIcon}>
                   <Feather name="camera" size={20} color={stylesVars.primary} />
                 </View>
                 <Text style={styles.photoTitle}>Subir foto</Text>
-                <Text style={styles.photoSubtitle}>Agrega una foto clara de tu mascota</Text>
+                <Text style={styles.photoSubtitle}>
+                  Agrega una foto clara de tu mascota
+                </Text>
               </View>
             )}
           </Pressable>
@@ -228,8 +259,16 @@ export default function PetEditar() {
                 <Pressable
                   key={item.value}
                   style={[styles.genderPill, active && styles.genderPillActive]}
-                  onPress={() => setGender(item)}>
-                  <Text style={[styles.genderText, active && styles.genderTextActive]}>{item.label}</Text>
+                  onPress={() => setGender(item)}
+                >
+                  <Text
+                    style={[
+                      styles.genderText,
+                      active && styles.genderTextActive,
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -278,7 +317,9 @@ export default function PetEditar() {
             multiline
           />
 
-          {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
+          {errorMessage ? (
+            <Text style={styles.error}>{errorMessage}</Text>
+          ) : null}
 
           <Pressable style={styles.ctaButton} onPress={handleSave}>
             <Text style={styles.ctaText}>Guardar perfil</Text>
@@ -290,13 +331,13 @@ export default function PetEditar() {
 }
 
 const stylesVars = {
-  background: '#F8F1E9',
-  card: '#FFFFFF',
-  primary: '#F39A2B',
-  text: '#2F1F16',
-  muted: '#8B7A6D',
-  placeholder: '#B6A79A',
-  border: '#EFE2D7',
+  background: "#F8F1E9",
+  card: "#FFFFFF",
+  primary: "#F39A2B",
+  text: "#2F1F16",
+  muted: "#8B7A6D",
+  placeholder: "#B6A79A",
+  border: "#EFE2D7",
 };
 
 const styles = StyleSheet.create({
@@ -312,14 +353,14 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingVertical: 10,
   },
   headerTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: "700",
     color: stylesVars.text,
   },
   photoCard: {
@@ -327,25 +368,25 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: stylesVars.border,
-    backgroundColor: '#FFF8F1',
-    overflow: 'hidden',
+    backgroundColor: "#FFF8F1",
+    overflow: "hidden",
   },
   photoContent: {
     paddingVertical: 28,
-    alignItems: 'center',
+    alignItems: "center",
   },
   photoIcon: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#FFF1E4',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#FFF1E4",
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 10,
   },
   photoTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: "700",
     color: stylesVars.text,
   },
   photoSubtitle: {
@@ -354,7 +395,7 @@ const styles = StyleSheet.create({
     color: stylesVars.muted,
   },
   photoPreview: {
-    width: '100%',
+    width: "100%",
     height: 200,
   },
   sectionLabel: {
@@ -363,19 +404,19 @@ const styles = StyleSheet.create({
     color: stylesVars.muted,
     marginTop: 16,
     marginBottom: 8,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   input: {
     borderRadius: 16,
     borderWidth: 1,
     borderColor: stylesVars.border,
     padding: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     fontSize: 14,
     color: stylesVars.text,
   },
   genderRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 10,
   },
   genderPill: {
@@ -384,7 +425,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: stylesVars.border,
     paddingVertical: 8,
-    alignItems: 'center',
+    alignItems: "center",
   },
   genderPillActive: {
     backgroundColor: stylesVars.primary,
@@ -393,13 +434,13 @@ const styles = StyleSheet.create({
   genderText: {
     fontSize: 12,
     color: stylesVars.muted,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   genderTextActive: {
-    color: '#FFFFFF',
+    color: "#FFFFFF",
   },
   rowInputs: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
   },
   rowItem: {
@@ -407,23 +448,23 @@ const styles = StyleSheet.create({
   },
   textArea: {
     minHeight: 100,
-    textAlignVertical: 'top',
+    textAlignVertical: "top",
   },
   error: {
     marginTop: 10,
     fontSize: 12,
-    color: '#C24D39',
+    color: "#C24D39",
   },
   ctaButton: {
     marginTop: 20,
     backgroundColor: stylesVars.primary,
     borderRadius: 20,
     paddingVertical: 14,
-    alignItems: 'center',
+    alignItems: "center",
   },
   ctaText: {
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });
