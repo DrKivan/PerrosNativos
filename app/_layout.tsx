@@ -71,6 +71,9 @@ export default function RootLayout() {
             <Stack.Screen name="(sos)" options={{ headerShown: false }} />
             <Stack.Screen name="(pets)" options={{ headerShown: false }} />
             <Stack.Screen name="(profile)" options={{ headerShown: false }} />
+            <Stack.Screen name="publicacion/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="publicacion/nueva" options={{ headerShown: false }} />
+            <Stack.Screen name="pet/[id]" options={{ headerShown: false }} />
           </Stack>
         </View>
       </View>

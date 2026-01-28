@@ -97,7 +97,11 @@ export default function PerfilPublicaciones() {
               <Text style={styles.sectionMeta}>Historial</Text>
             </View>
             <View style={styles.list}>
-              {sosPosts.map((post) => (
+              {sosPosts.map((post) => {
+                const statusColor = post.status === 'ACTIVO' ? '#F05A3A' : '#4CAF50';
+                const statusLabel = post.status === 'ACTIVO' ? 'Perdido' : 'Encontrado';
+                
+                return (
                 <Link key={post.id} href={{ pathname: '/(sos)/[postId]' as any, params: { postId: String(post.id) } }} asChild>
                   <Pressable style={styles.alertCard}>
                     {post.image ? (
@@ -110,8 +114,8 @@ export default function PerfilPublicaciones() {
                     <View style={styles.alertInfo}>
                       <Text style={styles.alertTitle}>{post.title || 'Mascota extraviada'}</Text>
                       <View style={styles.alertMetaRow}>
-                        <View style={[styles.alertStatus, post.status === 'ACTIVO' ? styles.alertActive : styles.alertResolved]}>
-                          <Text style={styles.alertStatusText}>{post.status === 'ACTIVO' ? 'Activo' : 'Resuelto'}</Text>
+                        <View style={[styles.alertStatus, { backgroundColor: statusColor + '20' }]}>
+                          <Text style={[styles.alertStatusText, { color: statusColor }]}>{statusLabel}</Text>
                         </View>
                         <Text style={styles.alertMeta}>Tarija</Text>
                       </View>
@@ -119,7 +123,7 @@ export default function PerfilPublicaciones() {
                     <Feather name="chevron-right" size={16} color={stylesVars.muted} />
                   </Pressable>
                 </Link>
-              ))}
+              )})}
             </View>
           </>
         )}

@@ -121,7 +121,9 @@ export default function Sos() {
             });
           }
 
-          const mapped = (data ?? []).map((post: any) => {
+          const mapped = (data ?? [])
+            .filter((post: any) => post.estado === 'ACTIVO')
+            .map((post: any) => {
             const coordinate = coordsMap.get(post.id) ?? parsePoint(post.ubicacion);
             const imageUrl = Array.isArray(post.fotos_urls)
               ? post.fotos_urls[0]

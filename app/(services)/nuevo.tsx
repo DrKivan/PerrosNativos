@@ -1,4 +1,6 @@
 import { Feather } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -28,6 +30,8 @@ const categories = [
 export default function ServicioNuevo() {
   const [name, setName] = useState('');
   const [category, setCategory] = useState(categories[0]);
+  const [description, setDescription] = useState('');
+  const [imageUri, setImageUri] = useState<string | null>(null);
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [website, setWebsite] = useState('');
@@ -62,6 +66,52 @@ export default function ServicioNuevo() {
     };
   }, []);
 
+  const handlePickImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setErrorMessage('Permiso de galeria denegado.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: 'images',
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setImageUri(result.assets[0].uri);
+    }
+  };
+
+  const uploadImage = async (): Promise<string | null> => {
+    if (!imageUri || !userId) return null;
+    
+    try {
+      const response = await fetch(imageUri);
+      const buffer = await response.arrayBuffer();
+      const fileName = `${Date.now()}-${Math.floor(Math.random() * 100000)}.jpg`;
+      const filePath = `services/${userId}/${fileName}`;
+      
+      const { error } = await supabase.storage
+        .from('public-posts')
+        .upload(filePath, new Uint8Array(buffer), {
+          contentType: 'image/jpeg',
+          upsert: false,
+        });
+      
+      if (error) {
+        console.error('upload-error', error);
+        return null;
+      }
+      
+      const { data: urlData } = supabase.storage.from('public-posts').getPublicUrl(filePath);
+      return urlData.publicUrl;
+    } catch (err) {
+      console.error('upload-error', err);
+      return null;
+    }
+  };
+
   const handleCreate = async () => {
     setErrorMessage('');
     if (!verified) {
@@ -82,6 +132,13 @@ export default function ServicioNuevo() {
     }
 
     setLoading(true);
+    
+    // Subir imagen si existe
+    let fotoUrl: string | null = null;
+    if (imageUri) {
+      fotoUrl = await uploadImage();
+    }
+    
     const ubicacion = coords
       ? `SRID=4326;POINT(${coords.longitude} ${coords.latitude})`
       : null;
@@ -89,10 +146,11 @@ export default function ServicioNuevo() {
     const { error } = await supabase.from('services').insert({
       nombre: name.trim(),
       tipo: category.value,
-      descripcion: null,
+      descripcion: description.trim() || null,
       horario_atencion: schedule || null,
       telefono_contacto: phone || null,
       web_o_facebook: website || null,
+      foto_url: fotoUrl,
       ubicacion,
       lat: coords?.latitude ?? null,
       lng: coords?.longitude ?? null,
@@ -112,8 +170,8 @@ export default function ServicioNuevo() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <LoadingOverlay visible={loading} variant="post" title="Registrando" />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}>
+        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <Pressable onPress={() => router.back()}>
               <Feather name="arrow-left" size={18} color={stylesVars.text} />
@@ -122,6 +180,24 @@ export default function ServicioNuevo() {
             <View style={styles.headerSpacer} />
           </View>
 
+          <Text style={styles.sectionLabel}>IMAGEN (opcional)</Text>
+          <Pressable style={styles.imagePickerCard} onPress={handlePickImage}>
+            {imageUri ? (
+              <Image source={{ uri: imageUri }} style={styles.imagePreview} contentFit="cover" />
+            ) : (
+              <View style={styles.imagePickerPlaceholder}>
+                <Feather name="camera" size={28} color={stylesVars.muted} />
+                <Text style={styles.imagePickerText}>Agregar foto del servicio</Text>
+              </View>
+            )}
+          </Pressable>
+          {imageUri && (
+            <Pressable style={styles.removeImageButton} onPress={() => setImageUri(null)}>
+              <Feather name="x" size={14} color={stylesVars.muted} />
+              <Text style={styles.removeImageText}>Quitar imagen</Text>
+            </Pressable>
+          )}
+
           <Text style={styles.sectionLabel}>INFORMACION GENERAL</Text>
           <TextInput
             style={styles.input}
@@ -129,6 +205,16 @@ export default function ServicioNuevo() {
             placeholderTextColor={stylesVars.placeholder}
             value={name}
             onChangeText={setName}
+          />
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Descripcion (opcional)"
+            placeholderTextColor={stylesVars.placeholder}
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={3}
+            textAlignVertical="top"
           />
 
           <Text style={styles.sectionLabel}>CATEGORIA</Text>
@@ -344,5 +430,51 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
+  },
+  imagePickerCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: stylesVars.border,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    marginBottom: 10,
+    height: 180,
+  },
+  imagePreview: {
+    width: '100%',
+    height: '100%',
+  },
+  imagePickerPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  imagePickerText: {
+    fontSize: 13,
+    color: stylesVars.muted,
+    fontWeight: '500',
+  },
+  removeImageButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 10,
+  },
+  removeImageText: {
+    color: stylesVars.muted,
+    fontSize: 12,
+  },
+  textArea: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: stylesVars.border,
+    padding: 14,
+    backgroundColor: '#FFFFFF',
+    fontSize: 14,
+    color: stylesVars.text,
+    marginBottom: 10,
+    minHeight: 100,
+    textAlignVertical: 'top',
   },
 });

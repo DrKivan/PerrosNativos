@@ -92,7 +92,15 @@ export default function Inicio() {
       likedSet = new Set((reactions ?? []).map((reaction) => reaction.post_id));
     }
 
-    const mapped = (data ?? []).map((post) => {
+    const mapped = (data ?? [])
+      .filter((post) => {
+        // Si es tipo PERDIDO, solo mostrar si está ACTIVO
+        if (post.tipo === 'PERDIDO' && post.estado !== 'ACTIVO') {
+          return false;
+        }
+        return true;
+      })
+      .map((post) => {
       const badge = post.tipo === 'PERDIDO' && post.estado === 'ACTIVO' ? 'URGENTE' : undefined;
       return {
         id: post.id,

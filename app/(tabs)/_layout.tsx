@@ -60,6 +60,20 @@ export default function TabLayout() {
       />
 
       <Tabs.Screen
+        name="escanear"
+        options={{
+          title: 'Escanear',
+          tabBarIcon: ({ focused, color }) => (
+            <View style={styles.tabSlot}>
+              <View style={[styles.tabItem, focused && styles.tabItemActive]}>
+                <Feather size={22} name="maximize" color={color} />
+              </View>
+            </View>
+          ),
+        }}
+      />
+
+      <Tabs.Screen
         name="servicios"
         options={{
           title: 'Servicios',

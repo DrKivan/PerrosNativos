@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Linking,
+  Modal,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -25,7 +26,9 @@ type SosDetail = {
   locationText: string;
   time: string;
   urgent: boolean;
+  status: string;
   coordinate?: { latitude: number; longitude: number };
+  userId?: string;
 };
 
 type Sighting = {
@@ -105,6 +108,9 @@ export default function SosDetalle() {
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<SosDetail | null>(null);
   const [sightings, setSightings] = useState<Sighting[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [contactPhone, setContactPhone] = useState<string | null>(null);
   const [region, setRegion] = useState({
     latitude: -21.5355,
@@ -143,6 +149,48 @@ export default function SosDetalle() {
     Linking.openURL(url);
   };
 
+  const isOwner = useMemo(() => {
+    return currentUserId && detail?.userId && currentUserId === detail.userId;
+  }, [currentUserId, detail?.userId]);
+
+  const handleUpdateStatus = async (newStatus: string) => {
+    if (!postId) return;
+    setUpdatingStatus(true);
+    
+    const { error } = await supabase
+      .from('posts')
+      .update({ estado: newStatus, updated_at: new Date().toISOString() })
+      .eq('id', Number(postId))
+      .eq('user_id', currentUserId);
+
+    setUpdatingStatus(false);
+    setShowStatusModal(false);
+
+    if (error) {
+      console.error('Error updating post status:', error);
+      Alert.alert('Error', `No se pudo actualizar el estado: ${error.message || error.code || 'Error desconocido'}`);
+      return;
+    }
+
+    // Actualizar el estado local
+    setDetail((prev) => prev ? { ...prev, status: newStatus, urgent: newStatus === 'ACTIVO' } : prev);
+
+    const statusMessages: Record<string, string> = {
+      'RESUELTO': '¡Genial! La publicación ha sido marcada como encontrada.',
+      'ACTIVO': 'La publicación ha sido reactivada.',
+    };
+
+    Alert.alert('Éxito', statusMessages[newStatus] || 'Estado actualizado correctamente.');
+  };
+
+  useEffect(() => {
+    const getUser = async () => {
+      const { data } = await supabase.auth.getSession();
+      setCurrentUserId(data.session?.user.id ?? null);
+    };
+    getUser();
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
     const loadDetail = async () => {
@@ -150,7 +198,7 @@ export default function SosDetalle() {
       setLoading(true);
       const { data, error } = await supabase
         .from('posts')
-        .select('id, titulo, descripcion, fotos_urls, direccion_texto, created_at, estado, ubicacion')
+        .select('id, user_id, titulo, descripcion, fotos_urls, direccion_texto, created_at, estado, ubicacion')
         .eq('id', Number(postId))
         .single();
 
@@ -168,7 +216,9 @@ export default function SosDetalle() {
           locationText: data.direccion_texto || 'Tarija',
           time: formatTime(data.created_at ?? undefined),
           urgent: data.estado === 'ACTIVO',
+          status: data.estado || 'ACTIVO',
           coordinate,
+          userId: data.user_id,
         };
         setDetail(detailData);
         if (!imageUrl) {
@@ -234,9 +284,26 @@ export default function SosDetalle() {
     locationText: 'Tarija',
     time: '',
     urgent: false,
+    status: 'ACTIVO',
   };
 
   const countLabel = useMemo(() => `${sightings.length} avistamientos`, [sightings.length]);
+
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      'ACTIVO': 'Perdido - Activo',
+      'RESUELTO': 'Encontrado',
+    };
+    return labels[status] || status;
+  };
+
+  const getStatusColor = (status: string) => {
+    const colors: Record<string, string> = {
+      'ACTIVO': '#F05A3A',
+      'RESUELTO': '#4CAF50',
+    };
+    return colors[status] || stylesVars.muted;
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -281,6 +348,25 @@ export default function SosDetalle() {
             <Feather name="map-pin" size={14} color={stylesVars.muted} />
             <Text style={styles.locationText}>{detailView.locationText}</Text>
           </View>
+          
+          {/* Badge de estado */}
+          <View style={styles.statusRow}>
+            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(detailView.status || 'ACTIVO') + '20' }]}>
+              <View style={[styles.statusDot, { backgroundColor: getStatusColor(detailView.status || 'ACTIVO') }]} />
+              <Text style={[styles.statusText, { color: getStatusColor(detailView.status || 'ACTIVO') }]}>
+                {getStatusLabel(detailView.status || 'ACTIVO')}
+              </Text>
+            </View>
+            
+            {/* Botón editar para el dueño */}
+            {isOwner && (
+              <Pressable style={styles.editStatusButton} onPress={() => setShowStatusModal(true)}>
+                <Feather name="edit-2" size={14} color={stylesVars.primary} />
+                <Text style={styles.editStatusText}>Editar estado</Text>
+              </Pressable>
+            )}
+          </View>
+          
           <Text style={styles.description}>{detailView.description}</Text>
         </View>
 
@@ -318,6 +404,78 @@ export default function SosDetalle() {
           </Pressable>
         </View>
       </ScrollView>
+
+      {/* Modal para cambiar estado */}
+      <Modal
+        visible={showStatusModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowStatusModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Cambiar estado de la publicación</Text>
+              <Pressable onPress={() => setShowStatusModal(false)}>
+                <Feather name="x" size={22} color={stylesVars.text} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.modalSubtitle}>
+              Selecciona el nuevo estado para esta alerta SOS
+            </Text>
+
+            {detailView.status === 'ACTIVO' && (
+              <Pressable
+                style={[
+                  styles.statusOption,
+                  detailView.status === 'RESUELTO' && styles.statusOptionSelected,
+                ]}
+                onPress={() => handleUpdateStatus('RESUELTO')}
+                disabled={updatingStatus}
+              >
+                <View style={[styles.statusOptionIcon, { backgroundColor: '#E8F5E9' }]}>
+                  <Feather name="check-circle" size={22} color="#4CAF50" />
+                </View>
+                <View style={styles.statusOptionInfo}>
+                  <Text style={styles.statusOptionTitle}>Marcar como encontrado</Text>
+                  <Text style={styles.statusOptionDesc}>
+                    Tu mascota ya fue encontrada. La alerta se cerrará.
+                  </Text>
+                </View>
+              </Pressable>
+            )}
+
+            {detailView.status === 'RESUELTO' && (
+              <Pressable
+                style={[
+                  styles.statusOption,
+                  detailView.status === 'ACTIVO' && styles.statusOptionSelected,
+                ]}
+                onPress={() => handleUpdateStatus('ACTIVO')}
+                disabled={updatingStatus}
+              >
+                <View style={[styles.statusOptionIcon, { backgroundColor: '#FFEBEE' }]}>
+                  <Feather name="alert-circle" size={22} color="#F05A3A" />
+                </View>
+                <View style={styles.statusOptionInfo}>
+                  <Text style={styles.statusOptionTitle}>Reactivar alerta</Text>
+                  <Text style={styles.statusOptionDesc}>
+                    La mascota sigue perdida. Volver a mostrar la alerta.
+                  </Text>
+                </View>
+              </Pressable>
+            )}
+
+            <Pressable
+              style={styles.modalCancelButton}
+              onPress={() => setShowStatusModal(false)}
+            >
+              <Text style={styles.modalCancelText}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -508,5 +666,119 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  // Status row styles
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  editStatusButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#FFF2E5',
+  },
+  editStatusText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: stylesVars.primary,
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: stylesVars.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: stylesVars.text,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: stylesVars.muted,
+    marginBottom: 20,
+  },
+  statusOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: stylesVars.border,
+    marginBottom: 10,
+  },
+  statusOptionSelected: {
+    borderColor: stylesVars.primary,
+    backgroundColor: '#FFF8F0',
+  },
+  statusOptionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusOptionInfo: {
+    flex: 1,
+  },
+  statusOptionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: stylesVars.text,
+  },
+  statusOptionDesc: {
+    fontSize: 12,
+    color: stylesVars.muted,
+    marginTop: 2,
+  },
+  modalCancelButton: {
+    marginTop: 10,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    backgroundColor: '#F3F0EC',
+  },
+  modalCancelText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: stylesVars.text,
   },
 });

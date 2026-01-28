@@ -26,6 +26,7 @@ type ServiceDetail = {
   website: string;
   imageUrl?: string;
   coordinate?: { latitude: number; longitude: number };
+  createdBy?: string;
 };
 
 const typeLabels: Record<string, string> = {
@@ -40,6 +41,15 @@ export default function ServicioDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<ServiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const getUser = async () => {
+      const { data } = await supabase.auth.getSession();
+      setCurrentUserId(data.session?.user.id ?? null);
+    };
+    getUser();
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -49,7 +59,7 @@ export default function ServicioDetalle() {
       const { data, error } = await supabase
         .from('services')
         .select(
-          'id, nombre, tipo, descripcion, horario_atencion, telefono_contacto, web_o_facebook, foto_url, lat, lng'
+          'id, nombre, tipo, descripcion, horario_atencion, telefono_contacto, web_o_facebook, foto_url, lat, lng, created_by'
         )
         .eq('id', Number(id))
         .single();
@@ -70,6 +80,7 @@ export default function ServicioDetalle() {
           website: data.web_o_facebook || '',
           imageUrl: data.foto_url || '',
           coordinate: data.lat && data.lng ? { latitude: data.lat, longitude: data.lng } : undefined,
+          createdBy: data.created_by,
         });
       }
     };
@@ -129,6 +140,8 @@ export default function ServicioDetalle() {
     );
   }
 
+  const isOwner = currentUserId && detail?.createdBy && currentUserId === detail.createdBy;
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
@@ -142,13 +155,29 @@ export default function ServicioDetalle() {
           <Pressable style={styles.heroBack} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={stylesVars.text} />
           </Pressable>
-          <Pressable style={styles.heroShare} onPress={handleShare}>
-            <Feather name="share-2" size={18} color={stylesVars.text} />
-          </Pressable>
+          <View style={styles.heroActions}>
+            {isOwner && (
+              <Pressable 
+                style={styles.heroEdit} 
+                onPress={() => router.push({ pathname: '/(services)/editar', params: { id: String(detail.id) } })}
+              >
+                <Feather name="edit-2" size={18} color={stylesVars.text} />
+              </Pressable>
+            )}
+            <Pressable style={styles.heroShare} onPress={handleShare}>
+              <Feather name="share-2" size={18} color={stylesVars.text} />
+            </Pressable>
+          </View>
         </View>
 
         {/* Info principal */}
         <View style={styles.detailCard}>
+          {isOwner && (
+            <View style={styles.ownerBadge}>
+              <Feather name="check-circle" size={12} color="#4CAF50" />
+              <Text style={styles.ownerBadgeText}>Tu servicio</Text>
+            </View>
+          )}
           <View style={styles.categoryBadge}>
             <Text style={styles.categoryBadgeText}>
               {typeLabels[detail.category] || detail.category}
@@ -307,16 +336,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroShare: {
+  heroActions: {
     position: 'absolute',
     top: 12,
     right: 12,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  heroEdit: {
     width: 36,
     height: 36,
     borderRadius: 18,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  heroShare: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    backgroundColor: '#E8F5E9',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  ownerBadgeText: {
+    fontSize: 10,
+    color: '#4CAF50',
+    fontWeight: '600',
   },
   detailCard: {
     marginTop: 14,

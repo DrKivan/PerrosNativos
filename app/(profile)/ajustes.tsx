@@ -108,8 +108,8 @@ export default function PerfilAjustes() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <LoadingOverlay visible={loading} variant="post" title="Guardando" />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}>
+        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <Pressable onPress={() => router.back()}>
               <Feather name="arrow-left" size={18} color={stylesVars.text} />
